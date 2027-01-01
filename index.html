@@ -166,8 +166,9 @@ body{
   from{opacity:0;transform:translateY(14px)}
   to{opacity:1;transform:none}
 }
+@keyframes fadeIn{from{opacity:0}to{opacity:1}}
 .view.is-active .cover-inner{animation:rise .7s cubic-bezier(.22,.7,.2,1) both}
-.view-cards.is-active .card{animation:rise .5s cubic-bezier(.22,.7,.2,1) both}
+.view-cards.is-active .card{animation:fadeIn .45s ease var(--in, 0ms) backwards}
 .view-finale.is-active .finale-inner{animation:rise .8s cubic-bezier(.22,.7,.2,1) both}
 
 /* ---------- 按钮 ---------- */
@@ -269,26 +270,19 @@ body{
 .dot[aria-current="true"]::before{background:var(--red);transform:scale(1.25)}
 .dot:focus-visible{outline:2px solid var(--gold);outline-offset:-2px;border-radius:50%}
 
-.track{
+/* 卡片＝一叠贺卡，翻开时像书页一样转走 */
+.deck{
   position:relative;
   flex:1;min-height:0;
-  display:flex;
-  gap:12px;
-  overflow-x:auto;overflow-y:hidden;
-  scroll-snap-type:x mandatory;
-  scroll-behavior:smooth;
-  overscroll-behavior-x:contain;
-  padding:4px 0 10px;
+  perspective:1500px;
+  perspective-origin:50% 45%;
+  touch-action:pan-y;
   outline:none;
-  scrollbar-width:none;
-  -ms-overflow-style:none;
 }
-.track::-webkit-scrollbar{display:none}
 
 .card{
-  flex:0 0 100%;
-  scroll-snap-align:start;
-  min-height:0;
+  position:absolute;
+  left:0;right:0;top:0;bottom:26px;
   display:flex;flex-direction:column;
   padding:calc(26px * var(--ks)) calc(24px * var(--ks)) calc(28px * var(--ks));
   border-radius:22px;
@@ -298,9 +292,22 @@ body{
   overflow-y:auto;
   overscroll-behavior:contain;
   scrollbar-width:none;
+  transform-origin:left center;
+  transform:translate3d(0, calc(var(--d, 0) * 8px), 0) scale(calc(1 - var(--d, 0) * 0.035));
+  transition:transform .62s cubic-bezier(.32,.68,.16,1), opacity .32s ease;
+  pointer-events:none;
+  will-change:transform, opacity;
 }
 .card::-webkit-scrollbar{display:none}
 .card:focus{outline:none}
+.card[data-d="0"]{pointer-events:auto}
+
+/* 已经翻过去的卡：整张向左后方转开 */
+.card.is-passed{
+  transform:rotateY(-106deg);
+  opacity:0;
+  transition:transform .62s cubic-bezier(.32,.68,.16,1), opacity .4s ease .22s;
+}
 
 .card-label{
   font-size:calc(13.5px * var(--k));font-weight:600;letter-spacing:.16em;
@@ -466,7 +473,6 @@ body{
     animation:none !important;
     transition:none !important;
   }
-  .track{scroll-behavior:auto}
 }
 </style>
 </head>
@@ -541,7 +547,7 @@ body{
       <div class="dots" id="dots" role="group" aria-label="卡片进度"></div>
     </div>
 
-    <div class="track" id="track" tabindex="0" role="region" aria-label="四张祝福卡片，左右滑动或点按钮切换">
+    <div class="deck" id="deck" tabindex="0" role="region" aria-label="四张祝福卡片，可左右滑动翻页，或点按钮切换">
 
       <article class="card" data-title="新年快乐，说得有点晚。" aria-label="第 1 张，共 4 张：新年快乐，说得有点晚。">
         <p class="card-label">先说声抱歉</p>
@@ -891,9 +897,9 @@ body{
   function later(fn, ms) { timers.push(setTimeout(fn, ms)); }
   function clearTimers() { while (timers.length) clearTimeout(timers.pop()); }
 
-  /* ---------------- 卡片 ---------------- */
-  var track = document.getElementById('track');
-  var cards = Array.prototype.slice.call(track.querySelectorAll('.card'));
+  /* ---------------- 卡片（一叠贺卡，逐张翻开） ---------------- */
+  var deck = document.getElementById('deck');
+  var cards = Array.prototype.slice.call(deck.querySelectorAll('.card'));
   var dotsWrap = document.getElementById('dots');
   var cardNo = document.getElementById('cardNo');
   var btnPrev = document.getElementById('btnPrev');
@@ -902,6 +908,8 @@ body{
   var idx = 0;
 
   cards.forEach(function (c, i) {
+    c.style.zIndex = String(cards.length - i); /* 前面的卡永远压在上面，翻开时不会被下面的挡住 */
+    c.style.setProperty('--in', (i * 70) + 'ms'); /* 进场时一张一张露出来 */
     var b = document.createElement('button');
     b.type = 'button';
     b.className = 'dot';
@@ -911,7 +919,25 @@ body{
   });
   var dots = Array.prototype.slice.call(dotsWrap.children);
 
-  function offsetOf(i) { return cards[i].offsetLeft - cards[0].offsetLeft; }
+  /* 按当前页刷新每张卡：--d 表示压在第几层，is-passed 表示已经翻过去 */
+  function render() {
+    for (var i = 0; i < cards.length; i++) {
+      var c = cards[i], d = i - idx;
+      if (d < 0) {
+        c.classList.add('is-passed');
+        c.style.setProperty('--d', '0');
+        c.setAttribute('data-d', '-1');
+        c.setAttribute('aria-hidden', 'true');
+      } else {
+        var depth = Math.min(d, 3);
+        c.classList.remove('is-passed');
+        c.style.setProperty('--d', String(depth));
+        c.setAttribute('data-d', String(depth));
+        c.setAttribute('aria-hidden', d === 0 ? 'false' : 'true');
+        if (d !== 0) c.scrollTop = 0;
+      }
+    }
+  }
 
   function sync(i) {
     if (typeof i === 'number') idx = i;
@@ -924,30 +950,61 @@ body{
     btnNext.textContent = isLast ? '看最后一句' : '下一张';
     var title = cards[idx].getAttribute('data-title') || '';
     live.textContent = '第 ' + (idx + 1) + ' 张，共 ' + cards.length + ' 张' + (title ? '：' + title : '');
+    render();
   }
 
   function go(i) {
     i = Math.max(0, Math.min(cards.length - 1, i));
-    if (i !== idx) snd.tick();
-    track.scrollTo({ left: offsetOf(i), behavior: isReduce() ? 'auto' : 'smooth' });
+    if (i === idx) return;
+    snd.tick();
     sync(i);
   }
 
-  var ticking = false;
-  track.addEventListener('scroll', function () {
-    if (ticking) return;
-    ticking = true;
-    requestAnimationFrame(function () {
-      ticking = false;
-      var x = track.scrollLeft;
-      var best = idx, min = Infinity;
-      for (var i = 0; i < cards.length; i++) {
-        var d = Math.abs(offsetOf(i) - x);
-        if (d < min) { min = d; best = i; }
-      }
-      if (best !== idx) sync(best);
-    });
+  /* 手指左右滑：先判断方向，竖向滑动留给卡片内部滚动 */
+  var sx = 0, sy = 0, axis = '', tracking = false;
+
+  deck.addEventListener('touchstart', function (e) {
+    if (e.touches.length !== 1) { tracking = false; return; }
+    var t = e.touches[0];
+    sx = t.clientX; sy = t.clientY; axis = ''; tracking = true;
   }, { passive: true });
+
+  deck.addEventListener('touchmove', function (e) {
+    if (!tracking) return;
+    var t = e.touches[0], dx = t.clientX - sx, dy = t.clientY - sy;
+    if (!axis && (Math.abs(dx) > 12 || Math.abs(dy) > 12)) {
+      axis = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y';
+    }
+  }, { passive: true });
+
+  deck.addEventListener('touchend', function (e) {
+    if (!tracking) return;
+    tracking = false;
+    if (axis !== 'x') return;
+    var dx = e.changedTouches[0].clientX - sx;
+    if (dx < -42 && idx < cards.length - 1) go(idx + 1);
+    else if (dx > 42 && idx > 0) go(idx - 1);
+  }, { passive: true });
+
+  deck.addEventListener('touchcancel', function () { tracking = false; }, { passive: true });
+
+  /* 桌面：鼠标按住拖一下也能翻（拖出选中文字时不触发） */
+  var mx = 0, my = 0, mdown = false;
+  deck.addEventListener('mousedown', function (e) {
+    if (e.button !== 0) return;
+    mdown = true; mx = e.clientX; my = e.clientY;
+  });
+  window.addEventListener('mouseup', function (e) {
+    if (!mdown) return;
+    mdown = false;
+    var sel = '';
+    try { sel = String(window.getSelection()); } catch (err) {}
+    if (sel) return;
+    var dx = e.clientX - mx, dy = e.clientY - my;
+    if (Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy)) return;
+    if (dx < 0 && idx < cards.length - 1) go(idx + 1);
+    else if (dx > 0 && idx > 0) go(idx - 1);
+  });
 
   btnPrev.addEventListener('click', function () { if (idx > 0) go(idx - 1); });
   btnNext.addEventListener('click', function () {
@@ -965,14 +1022,6 @@ body{
       if (idx < cards.length - 1) go(idx + 1);
     }
   });
-
-  var rz = 0;
-  window.addEventListener('resize', function () {
-    clearTimeout(rz);
-    rz = setTimeout(function () {
-      if (current === 'cards') track.scrollLeft = offsetOf(idx);
-    }, 140);
-  }, { passive: true });
 
   /* ---------------- 屏幕尺寸检测与自适应 ---------------- */
   var lastW = 0, lastH = 0, lastSW = 0, lastSH = 0;
@@ -1091,9 +1140,8 @@ body{
 
     later(function () {
       show('cards');
-      track.scrollLeft = 0;
       sync(0);
-      track.focus({ preventScroll: true });
+      deck.focus({ preventScroll: true });
 
       if (!R) {
         var s = fx.dims();
@@ -1120,7 +1168,6 @@ body{
     clearTimers();
     fx.clear();
     resetEnvelope();
-    track.scrollLeft = 0;
     sync(0);
     show('cover');
     btnOpen.focus({ preventScroll: true });
@@ -1170,7 +1217,6 @@ body{
   fit();
   show('cover');
   sync(0);
-  track.scrollLeft = 0;
 })();
 </script>
 </body>
