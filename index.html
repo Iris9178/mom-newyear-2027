@@ -432,7 +432,7 @@ body{
   transform-origin:50% 50%;
   transition:transform .5s cubic-bezier(.32,.68,.16,1), opacity .4s ease;
 }
-.big-env.is-dragging{cursor:grabbing}
+.big-env.is-dragging{cursor:grabbing;transition:none}
 .big-env.is-dragging .be-lid,
 .big-env.is-dragging .be-seal,
 .big-env.is-dragging .be-paper{transition:none}
@@ -454,7 +454,7 @@ body{
   font-family:var(--serif);
   color:var(--red-deep);
   transform:translateY(0);
-  transition:transform .72s cubic-bezier(.3,.72,.2,1);
+  transition:transform .64s cubic-bezier(.34,1.28,.64,1);
 }
 .big-env.is-out .be-paper{transform:translateY(var(--out, -184px))}
 .be-mark{
@@ -490,7 +490,7 @@ body{
   transform-origin:50% 0;
   transform:rotateX(0deg);
   backface-visibility:hidden;
-  transition:transform .55s cubic-bezier(.3,.7,.2,1);
+  transition:transform .5s cubic-bezier(.34,1.2,.68,1);
   pointer-events:none;
 }
 .be-seal{
@@ -505,7 +505,7 @@ body{
   color:#7A2A1F;font-family:var(--serif);font-weight:700;
   font-size:calc(27px * var(--k) * var(--es, 1));
   box-shadow:0 3px 8px rgba(90,20,15,.45);
-  transition:transform .5s cubic-bezier(.3,.7,.2,1), opacity .4s ease;
+  transition:transform .5s cubic-bezier(.34,1.2,.68,1), opacity .4s ease;
   pointer-events:none;
 }
 .big-env.is-open .be-lid{transform:rotateX(-152deg)}
@@ -1398,57 +1398,108 @@ body{
     show(current);
 
     if (done) {
-      envBtn.classList.add('is-open');
-      envBtn.setAttribute('aria-label', '红包已拆开');
       envMsg.hidden = false;
       setTimeout(function () { envMsg.classList.add('is-open'); }, 40);
     }
     try { (lastFocus && lastFocus.focus ? lastFocus : envBtn).focus({ preventScroll: true }); } catch (err) {}
   }
 
-  /* 按住往上拉：第一步拉开封口，第二步拉出纸条；轻点一下也走一步 */
-  var dragging = false, dragId = null, dragY = 0, dragP = 0, dragMoved = false;
+  /* 按住往上拉：拉得越远越费力（指数阻尼），松手按阈值/速度决定是否完成；轻点一下也走一步 */
+  var dragging = false, dragId = null, dragY0 = 0, dragY = 0, dragP = 0, dragMoved = false;
+  var dragV = 0, lastY = 0, lastT = 0, dragRaf = 0, crossed = false;
+
+  function rubber(d, travel) {
+    var x = d / travel;
+    if (x <= 0) return 0;
+    return 1 - Math.exp(-1.75 * x); /* 0 → 1，越拉越费力 */
+  }
+
+  function applyDrag(dy) {
+    var travel = (envStep === 0) ? 96 : 170;
+    dragP = rubber(-dy, travel);
+    if (envStep === 0) setOpenProgress(dragP);
+    else setPullProgress(dragP);
+    /* 整个红包跟着手指动一点点，带阻尼 */
+    var lift = Math.max(-12, Math.min(14, dy * 0.16));
+    bigEnv.style.transform = 'translate3d(0,' + lift.toFixed(1) + 'px,0) scale(1.018)';
+  }
 
   bigEnv.addEventListener('pointerdown', function (e) {
     if (envStep < 0 || envStep === 2) return;
     if (e.button !== undefined && e.button !== 0) return;
-    dragging = true; dragId = e.pointerId; dragY = e.clientY; dragP = 0; dragMoved = false;
+    dragging = true;
+    dragId = e.pointerId;
+    dragY0 = dragY = lastY = e.clientY;
+    lastT = performance.now();
+    dragP = 0; dragV = 0; dragMoved = false; crossed = false;
     bigEnv.classList.add('is-dragging');
+    bigEnv.style.transform = 'translate3d(0,0,0) scale(1.018)';
     try { bigEnv.setPointerCapture(e.pointerId); } catch (err) {}
   });
 
   bigEnv.addEventListener('pointermove', function (e) {
     if (!dragging || e.pointerId !== dragId) return;
-    var dy = e.clientY - dragY;
-    if (Math.abs(dy) > 8) dragMoved = true;
-    var travel = (envStep === 0) ? 84 : 150;
-    dragP = Math.max(0, Math.min(1, -dy / travel));
-    if (envStep === 0) setOpenProgress(dragP);
-    else setPullProgress(dragP);
+    dragY = e.clientY;
+    var now = performance.now();
+    if (now - lastT >= 8) { /* 用一小段时间窗口算速度，避免抖动的采样把速度放大 */
+      var v = (lastY - dragY) / (now - lastT); /* 向上为正 */
+      dragV = dragV * 0.5 + v * 0.5;
+      lastY = dragY;
+      lastT = now;
+    }
+    if (Math.abs(dragY - dragY0) > 6) dragMoved = true;
+    if (!dragRaf) {
+      dragRaf = requestAnimationFrame(function () {
+        dragRaf = 0;
+        applyDrag(dragY - dragY0);
+        if (!crossed && dragP > 0.55) { crossed = true; snd.tick(); }
+      });
+    }
     e.preventDefault();
   });
+
+  function settleDrag() {
+    /* 没拉到位：清掉 inline，让 CSS 的弹簧曲线把它送回去 */
+    if (envStep === 0) {
+      beLid.style.transform = '';
+      beSeal.style.transform = '';
+      beSeal.style.opacity = '';
+    } else if (envStep === 1) {
+      bePaper.style.transform = '';
+    }
+  }
 
   function endDrag(e) {
     if (!dragging) return;
     if (e && e.pointerId !== undefined && e.pointerId !== dragId) return;
+    if (dragRaf) {
+      cancelAnimationFrame(dragRaf);
+      dragRaf = 0;
+      applyDrag(dragY - dragY0);
+    }
     dragging = false;
     bigEnv.classList.remove('is-dragging');
-    if (!dragMoved) { advanceEnv(); return; }
+    bigEnv.style.transform = '';
+
+    if (!dragMoved) { advanceEnv(); return; } /* 轻点也算一步 */
+
+    var flick = dragV > 0.55 && dragP > 0.1; /* 快速往上一撩 */
     if (envStep === 0) {
-      if (dragP > 0.5) advanceEnv();
-      else { beLid.style.transform = ''; beSeal.style.transform = ''; beSeal.style.opacity = ''; }
+      if (dragP > 0.5 || flick) advanceEnv();
+      else settleDrag();
     } else if (envStep === 1) {
-      if (dragP > 0.42) advanceEnv();
-      else bePaper.style.transform = '';
+      if (dragP > 0.4 || flick) advanceEnv();
+      else settleDrag();
     }
   }
 
   bigEnv.addEventListener('pointerup', endDrag);
   bigEnv.addEventListener('pointercancel', function () {
+    if (dragRaf) { cancelAnimationFrame(dragRaf); dragRaf = 0; }
     dragging = false;
     bigEnv.classList.remove('is-dragging');
-    if (envStep === 0) { beLid.style.transform = ''; beSeal.style.transform = ''; beSeal.style.opacity = ''; }
-    else if (envStep === 1) bePaper.style.transform = '';
+    bigEnv.style.transform = '';
+    settleDrag();
   });
 
   bigEnv.addEventListener('keydown', function (e) {
