@@ -22,6 +22,7 @@
   /* 由 JS 按屏幕尺寸写入：--k 字号比例，--ks 间距比例 */
   --k:1;
   --ks:1;
+  --es:1;
 }
 
 *{box-sizing:border-box}
@@ -394,6 +395,148 @@ body{
   font-size:calc(18.5px * var(--k));line-height:1.85;
 }
 
+/* ---------- 红包放大互动 ---------- */
+.env-stage{
+  position:absolute;inset:0;z-index:5;
+  display:flex;align-items:center;justify-content:center;
+  opacity:0;visibility:hidden;
+  transition:opacity .32s ease, visibility 0s linear .32s;
+}
+.env-stage.is-open{
+  opacity:1;visibility:visible;
+  transition:opacity .4s ease;
+}
+.env-backdrop{
+  position:absolute;inset:0;
+  background:radial-gradient(90% 70% at 50% 46%, rgba(56,38,32,.36), rgba(48,32,27,.58));
+}
+.env-dialog{
+  position:relative;
+  display:flex;flex-direction:column;align-items:center;
+  width:100%;padding:0 18px;
+  margin-top:calc(180px * var(--k) * var(--es, 1));
+  text-align:center;
+}
+.env-holder{position:relative;display:flex;justify-content:center;width:100%}
+
+/* 大红包：1em = 10px * --k * --es，里面尺寸都用 em，跟着一起缩 */
+.big-env{
+  position:relative;
+  font-size:calc(10px * var(--k) * var(--es, 1));
+  width:20em;height:28em;
+  border-radius:12px;
+  cursor:grab;
+  outline:none;
+  touch-action:none;
+  -webkit-user-select:none;user-select:none;
+  transform-origin:50% 50%;
+  transition:transform .5s cubic-bezier(.32,.68,.16,1), opacity .4s ease;
+}
+.big-env.is-dragging{cursor:grabbing}
+.big-env.is-dragging .be-lid,
+.big-env.is-dragging .be-seal,
+.big-env.is-dragging .be-paper{transition:none}
+.big-env:focus-visible{outline:2px solid var(--gold);outline-offset:8px}
+
+.be-back{
+  position:absolute;inset:0;z-index:1;border-radius:12px;
+  background:linear-gradient(180deg,#8E2A21,#751F19);
+  box-shadow:0 26px 46px -26px rgba(80,18,14,.95);
+}
+.be-paper{
+  position:absolute;left:50%;top:2em;z-index:2;
+  width:16em;height:24em;margin-left:-8em;
+  display:flex;flex-direction:column;justify-content:flex-start;align-items:center;
+  padding:1.8em 1.2em;
+  border-radius:4px;
+  background:linear-gradient(180deg,#FFFEF9,#FBF3E3 70%,#F6EBDA);
+  box-shadow:0 6px 16px -8px rgba(70,40,20,.55), inset 0 0 0 1px rgba(194,154,59,.22);
+  font-family:var(--serif);
+  color:var(--red-deep);
+  transform:translateY(0);
+  transition:transform .72s cubic-bezier(.3,.72,.2,1);
+}
+.big-env.is-out .be-paper{transform:translateY(var(--out, -184px))}
+.be-mark{
+  font-size:.9em;color:var(--gold);
+  margin-bottom:.8em;letter-spacing:.3em;
+}
+.be-line{
+  display:block;
+  font-size:1.6em;
+  line-height:1.78;
+  font-weight:600;
+  letter-spacing:.03em;
+  white-space:nowrap;
+}
+.be-front{
+  position:absolute;inset:0;z-index:3;border-radius:12px;
+  background:linear-gradient(158deg,#C4453A 0%,#AE3328 55%,#9B2A20 100%);
+  box-shadow:inset 0 0 0 1px rgba(255,214,160,.22);
+  pointer-events:none;
+}
+.be-front::after{
+  content:"";position:absolute;left:0;right:0;bottom:0;height:42%;
+  border-radius:0 0 12px 12px;
+  background:linear-gradient(180deg,rgba(255,255,255,.05),rgba(0,0,0,.16));
+  pointer-events:none;
+}
+.be-lid{
+  position:absolute;left:0;right:0;top:0;z-index:4;
+  height:9.6em;
+  border-radius:12px 12px 0 0;
+  background:linear-gradient(180deg,#D0564A,#B4382D);
+  clip-path:polygon(0 0,100% 0,50% 100%);
+  transform-origin:50% 0;
+  transform:rotateX(0deg);
+  backface-visibility:hidden;
+  transition:transform .55s cubic-bezier(.3,.7,.2,1);
+  pointer-events:none;
+}
+.be-seal{
+  position:absolute;left:50%;z-index:5;
+  top:calc(96px * var(--k) * var(--es, 1));
+  width:calc(52px * var(--k) * var(--es, 1));
+  height:calc(52px * var(--k) * var(--es, 1));
+  margin:calc(-26px * var(--k) * var(--es, 1)) 0 0 calc(-26px * var(--k) * var(--es, 1));
+  display:grid;place-items:center;
+  border-radius:50%;
+  background:radial-gradient(circle at 35% 30%,#F8DE9E,#D8AE55 62%,#B98C34);
+  color:#7A2A1F;font-family:var(--serif);font-weight:700;
+  font-size:calc(27px * var(--k) * var(--es, 1));
+  box-shadow:0 3px 8px rgba(90,20,15,.45);
+  transition:transform .5s cubic-bezier(.3,.7,.2,1), opacity .4s ease;
+  pointer-events:none;
+}
+.big-env.is-open .be-lid{transform:rotateX(-152deg)}
+.big-env.is-open .be-seal{transform:translateY(calc(-30px * var(--k) * var(--es, 1))) scale(.55);opacity:0}
+.big-env.is-open .be-paper{z-index:6}
+
+.env-hint{
+  margin:calc(24px * var(--ks)) 0 0;
+  font-size:calc(15.5px * var(--k));
+  letter-spacing:.08em;
+  color:rgba(255,248,236,.94);
+  text-shadow:0 1px 6px rgba(40,20,15,.4);
+}
+.env-done{
+  margin-top:calc(22px * var(--ks));
+  min-height:46px;padding:0 calc(24px * var(--k));
+  border-radius:999px;border:1px solid rgba(255,236,210,.5);
+  background:rgba(255,248,236,.06);
+  color:#FFF4E4;font:inherit;font-size:calc(15.5px * var(--k));
+  cursor:pointer;
+  transition:transform .18s ease, background-color .25s ease;
+}
+.env-done:active{transform:scale(.97)}
+.env-done:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
+.stage.is-short{--es:.92}
+.stage.is-short .env-dialog{margin-top:calc(130px * var(--k) * var(--es, 1))}
+.stage.is-short .env-hint{margin-top:calc(16px * var(--ks))}
+.stage.is-short .env-done{margin-top:calc(14px * var(--ks))}
+.stage.is-landscape{--es:.8}
+.stage.is-landscape .env-dialog{margin-top:calc(96px * var(--k) * var(--es, 1))}
+
 /* ---------- 结尾 ---------- */
 .view-finale{align-items:center;justify-content:center;text-align:center}
 .view-finale::before{
@@ -576,9 +719,9 @@ body{
       <article class="card" data-title="最后，有个小红包。" aria-label="第 4 张，共 4 张：最后，有个小红包。">
         <p class="card-label">拆个红包</p>
         <h2>最后，有个小红包。</h2>
-        <p class="tip">点一下，看看里面是什么。</p>
+        <p class="tip">点一下，把它拿起来拆开。</p>
         <div class="envelope-wrap">
-          <button class="envelope" id="btnEnvelope" type="button" aria-expanded="false" aria-label="拆开红包">
+          <button class="envelope" id="btnEnvelope" type="button" aria-haspopup="dialog" aria-label="拿起红包">
             <span class="seal" aria-hidden="true">福</span>
           </button>
         </div>
@@ -607,6 +750,28 @@ body{
       <button class="btn btn-ghost" id="btnReplay" type="button" aria-label="从头再看一遍">再看一遍</button>
     </div>
   </section>
+  <!-- 红包放大互动 -->
+  <div class="env-stage" id="envStage" hidden>
+    <div class="env-backdrop" id="envBackdrop"></div>
+    <div class="env-dialog" role="dialog" aria-modal="true" aria-labelledby="envHint">
+      <div class="env-holder">
+        <div class="big-env" id="bigEnv" tabindex="0" role="button" aria-label="红包，按住封口往上拉，或按回车翻开">
+          <div class="be-back" aria-hidden="true"></div>
+          <div class="be-paper" id="bePaper">
+            <span class="be-mark" aria-hidden="true">◆</span>
+            <span class="be-line">新的一年，</span>
+            <span class="be-line">您只管高兴，</span>
+            <span class="be-line">剩下的交给我。</span>
+          </div>
+          <div class="be-front" aria-hidden="true"></div>
+          <div class="be-lid" id="beLid" aria-hidden="true"></div>
+          <div class="be-seal" id="beSeal" aria-hidden="true">福</div>
+        </div>
+      </div>
+      <p class="env-hint" id="envHint">按住封口，往上拉</p>
+      <button class="env-done" id="envDone" type="button" hidden>收好，放回去</button>
+    </div>
+  </div>
 </main>
 
 <p class="sr-only" id="live" aria-live="polite"></p>
@@ -1095,36 +1260,246 @@ body{
     });
   }
 
-  /* ---------------- 红包 ---------------- */
+  /* ---------------- 红包：拿起来 → 开封 → 抽出纸条 ---------------- */
   var envBtn = document.getElementById('btnEnvelope');
   var envMsg = document.getElementById('envMsg');
+  var envStage = document.getElementById('envStage');
+  var envBackdrop = document.getElementById('envBackdrop');
+  var bigEnv = document.getElementById('bigEnv');
+  var beLid = document.getElementById('beLid');
+  var beSeal = document.getElementById('beSeal');
+  var bePaper = document.getElementById('bePaper');
+  var envHint = document.getElementById('envHint');
+  var envDone = document.getElementById('envDone');
+  var btnSoundRef = document.getElementById('btnSound');
 
-  envBtn.addEventListener('click', function () {
-    if (envBtn.getAttribute('aria-expanded') === 'true') return;
-    envBtn.setAttribute('aria-expanded', 'true');
-    envBtn.setAttribute('aria-label', '红包已拆开');
-    envBtn.classList.add('is-open');
-    envMsg.hidden = false;
-    setTimeout(function () { envMsg.classList.add('is-open'); }, 30);
-    snd.crack();
-    fx.burstEl(envBtn, 44, 3.6);
+  var envStep = -1; /* -1 关闭 / 0 拿在手里 / 1 已开封 / 2 纸条抽出 */
+  var lastFocus = null;
+  var closeTimer = 0;
 
-    var card = envBtn.closest('.card');
-    if (card && card.scrollHeight > card.clientHeight + 4) {
+  function lockStage(on) {
+    if (on) {
+      [views.cover, views.cards, views.finale, btnSoundRef].forEach(function (n) {
+        if (n) n.setAttribute('inert', '');
+      });
+    } else if (btnSoundRef) {
+      btnSoundRef.removeAttribute('inert');
+    }
+  }
+
+  function measurePaper() {
+    /* 纸条底端留 56px 还在红包里，其余全抽出来 */
+    var h = bePaper.offsetHeight;
+    if (!h) return; /* 布局还没出来时先用 CSS 默认值 */
+    bigEnv.style.setProperty('--out', (-(h - 56)) + 'px');
+  }
+
+  function envUnit() {
+    /* 大红包的 1em = 10px * --k * --es，和 CSS 里的 calc 对齐 */
+    var fs = parseFloat(window.getComputedStyle(bigEnv).fontSize);
+    return (fs || 10) / 10;
+  }
+
+  function setOpenProgress(p) {
+    var u = envUnit();
+    beLid.style.transform = 'rotateX(' + (-152 * p).toFixed(1) + 'deg)';
+    beSeal.style.transform = 'translateY(' + (-30 * u * p).toFixed(1) + 'px) scale(' + (1 - 0.45 * p).toFixed(2) + ')';
+    beSeal.style.opacity = String(Math.max(0, 1 - p * 1.7));
+  }
+
+  function setPullProgress(p) {
+    var out = parseFloat(bigEnv.style.getPropertyValue('--out')) || -158;
+    bePaper.style.transform = 'translateY(' + (out * p).toFixed(1) + 'px)';
+  }
+
+  function resetBigEnv() {
+    bigEnv.classList.remove('is-open', 'is-out', 'is-dragging');
+    beLid.style.transform = '';
+    beSeal.style.transform = '';
+    beSeal.style.opacity = '';
+    bePaper.style.transform = '';
+  }
+
+  function openEnv() {
+    if (!envStage.hidden) return;
+    clearTimeout(closeTimer);
+    envStep = 0;
+    lastFocus = document.activeElement;
+
+    resetBigEnv();
+    envHint.hidden = false;
+    envHint.textContent = '按住封口，往上拉';
+    envDone.hidden = true;
+
+    envStage.hidden = false;
+    lockStage(true);
+    measurePaper();
+    snd.tick();
+
+    /* FLIP：从卡片上小红包的位置放大、移到舞台中间 */
+    var r = envBtn.getBoundingClientRect();
+    var b = bigEnv.getBoundingClientRect();
+    if (b.width > 0) {
+      var dx = (r.left + r.width / 2) - (b.left + b.width / 2);
+      var dy = (r.top + r.height / 2) - (b.top + b.height / 2);
+      var sc = r.width / b.width;
+      bigEnv.style.transition = 'none';
+      bigEnv.style.transform = 'translate3d(' + dx.toFixed(1) + 'px,' + dy.toFixed(1) + 'px,0) scale(' + sc.toFixed(3) + ')';
+      bigEnv.style.opacity = '0.8';
+    }
+
+    requestAnimationFrame(function () {
+      envStage.classList.add('is-open');
+      requestAnimationFrame(function () {
+        bigEnv.style.transition = '';
+        bigEnv.style.transform = '';
+        bigEnv.style.opacity = '';
+      });
+    });
+    bigEnv.focus({ preventScroll: true });
+  }
+
+  function advanceEnv() {
+    if (envStep === 0) {
+      envStep = 1;
+      beLid.style.transform = '';
+      beSeal.style.transform = '';
+      beSeal.style.opacity = '';
+      bigEnv.classList.add('is-open');
+      envHint.textContent = '把里面的纸条拉出来';
+      snd.crack();
+    } else if (envStep === 1) {
+      envStep = 2;
+      bePaper.style.transform = '';
+      bigEnv.classList.add('is-out');
+      envHint.hidden = true;
+      envDone.hidden = false;
+      snd.finale();
+      fx.burstEl(bigEnv, 70, 4.2);
+      snd.boom();
       setTimeout(function () {
-        card.scrollTo({ top: card.scrollHeight, behavior: isReduce() ? 'auto' : 'smooth' });
-      }, 260);
+        try { envDone.focus({ preventScroll: true }); } catch (err) {}
+      }, 120);
+    }
+  }
+
+  function closeEnv() {
+    if (envStage.hidden) return;
+    var done = (envStep === 2);
+    envStep = -1;
+    bigEnv.classList.remove('is-dragging');
+    envStage.classList.remove('is-open');
+    closeTimer = setTimeout(function () {
+      envStage.hidden = true;
+      resetBigEnv();
+    }, 340);
+
+    lockStage(false);
+    show(current);
+
+    if (done) {
+      envBtn.classList.add('is-open');
+      envBtn.setAttribute('aria-label', '红包已拆开');
+      envMsg.hidden = false;
+      setTimeout(function () { envMsg.classList.add('is-open'); }, 40);
+    }
+    try { (lastFocus && lastFocus.focus ? lastFocus : envBtn).focus({ preventScroll: true }); } catch (err) {}
+  }
+
+  /* 按住往上拉：第一步拉开封口，第二步拉出纸条；轻点一下也走一步 */
+  var dragging = false, dragId = null, dragY = 0, dragP = 0, dragMoved = false;
+
+  bigEnv.addEventListener('pointerdown', function (e) {
+    if (envStep < 0 || envStep === 2) return;
+    if (e.button !== undefined && e.button !== 0) return;
+    dragging = true; dragId = e.pointerId; dragY = e.clientY; dragP = 0; dragMoved = false;
+    bigEnv.classList.add('is-dragging');
+    try { bigEnv.setPointerCapture(e.pointerId); } catch (err) {}
+  });
+
+  bigEnv.addEventListener('pointermove', function (e) {
+    if (!dragging || e.pointerId !== dragId) return;
+    var dy = e.clientY - dragY;
+    if (Math.abs(dy) > 8) dragMoved = true;
+    var travel = (envStep === 0) ? 84 : 150;
+    dragP = Math.max(0, Math.min(1, -dy / travel));
+    if (envStep === 0) setOpenProgress(dragP);
+    else setPullProgress(dragP);
+    e.preventDefault();
+  });
+
+  function endDrag(e) {
+    if (!dragging) return;
+    if (e && e.pointerId !== undefined && e.pointerId !== dragId) return;
+    dragging = false;
+    bigEnv.classList.remove('is-dragging');
+    if (!dragMoved) { advanceEnv(); return; }
+    if (envStep === 0) {
+      if (dragP > 0.5) advanceEnv();
+      else { beLid.style.transform = ''; beSeal.style.transform = ''; beSeal.style.opacity = ''; }
+    } else if (envStep === 1) {
+      if (dragP > 0.42) advanceEnv();
+      else bePaper.style.transform = '';
+    }
+  }
+
+  bigEnv.addEventListener('pointerup', endDrag);
+  bigEnv.addEventListener('pointercancel', function () {
+    dragging = false;
+    bigEnv.classList.remove('is-dragging');
+    if (envStep === 0) { beLid.style.transform = ''; beSeal.style.transform = ''; beSeal.style.opacity = ''; }
+    else if (envStep === 1) bePaper.style.transform = '';
+  });
+
+  bigEnv.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter' || e.key === ' ' || e.key === 'Spacebar') {
+      e.preventDefault();
+      if (envStep >= 0 && envStep < 2) advanceEnv();
     }
   });
 
+  envStage.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' || e.key === 'Esc') { e.preventDefault(); closeEnv(); return; }
+    if (e.key === 'Tab') {
+      var f = [bigEnv];
+      if (!envDone.hidden) f.push(envDone);
+      var i = f.indexOf(document.activeElement);
+      var next = (i < 0 ? 0 : i + (e.shiftKey ? -1 : 1));
+      e.preventDefault();
+      f[(next + f.length) % f.length].focus();
+    }
+  });
+
+  envBtn.addEventListener('click', function () {
+    fx.burstEl(envBtn, 26, 3.0);
+    openEnv();
+  });
+
+  envDone.addEventListener('click', closeEnv);
+
+  envBackdrop.addEventListener('click', function () {
+    if (envStep === 2) closeEnv();
+  });
+
+  window.addEventListener('resize', function () {
+    if (!envStage.hidden) measurePaper();
+  }, { passive: true });
+
   function resetEnvelope() {
     envBtn.classList.remove('is-open');
-    envBtn.setAttribute('aria-expanded', 'false');
-    envBtn.setAttribute('aria-label', '拆开红包');
+    envBtn.setAttribute('aria-label', '拿起红包');
     envMsg.classList.remove('is-open');
     envMsg.hidden = true;
     var card = envBtn.closest('.card');
     if (card) card.scrollTop = 0;
+    clearTimeout(closeTimer);
+    if (!envStage.hidden) {
+      envStage.classList.remove('is-open');
+      envStage.hidden = true;
+      envStep = -1;
+      resetBigEnv();
+      lockStage(false);
+    }
   }
 
   /* ---------------- 流程 ---------------- */
