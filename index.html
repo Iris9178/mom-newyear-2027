@@ -126,6 +126,27 @@ body{
   pointer-events:none;
 }
 
+/* ---------- 音效开关 ---------- */
+.sound-btn{
+  position:absolute;z-index:7;
+  top:calc(10px + env(safe-area-inset-top));right:10px;
+  width:44px;height:44px;padding:0;border-radius:50%;
+  display:grid;place-items:center;cursor:pointer;
+  border:1px solid rgba(194,154,59,.42);
+  background:rgba(255,252,246,.74);
+  color:var(--ink-2);
+  transition:transform .18s ease, background-color .25s ease, color .25s ease;
+}
+.sound-btn:active{transform:scale(.94)}
+.sound-btn:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
+.sound-btn .ico{display:block;width:22px;height:22px}
+.sound-btn[data-sound="on"] .ico-off{display:none}
+.sound-btn[data-sound="off"] .ico-on{display:none}
+.sound-btn[data-sound="off"]{
+  color:rgba(122,101,92,.5);
+  border-color:rgba(160,110,70,.22);
+}
+
 /* ---------- 视图切换 ---------- */
 .view{
   position:absolute;inset:0;z-index:2;
@@ -226,7 +247,7 @@ body{
 /* ---------- 卡片区 ---------- */
 .cards-head{
   display:flex;align-items:center;justify-content:space-between;
-  padding:2px 4px calc(10px * var(--ks));
+  padding:2px 44px calc(10px * var(--ks)) 4px;
 }
 .cards-count{
   font-size:calc(14px * var(--k));letter-spacing:.1em;color:var(--ink-2);
@@ -490,6 +511,17 @@ body{
 
   <canvas id="fx" aria-hidden="true"></canvas>
 
+  <button class="sound-btn" id="btnSound" type="button" aria-pressed="true" aria-label="关闭音效" data-sound="on">
+    <svg class="ico ico-on" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <path d="M4 9.6h3.3L12 5.8v12.4L7.3 14.4H4z" fill="currentColor"/>
+      <path d="M15 9.2a4.2 4.2 0 0 1 0 5.6M17.7 6.6a7.6 7.6 0 0 1 0 10.8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+    </svg>
+    <svg class="ico ico-off" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <path d="M4 9.6h3.3L12 5.8v12.4L7.3 14.4H4z" fill="currentColor"/>
+      <path d="M15.6 9.8l4.6 4.6M20.2 9.8l-4.6 4.6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+    </svg>
+  </button>
+
   <!-- 封面 -->
   <section class="view view-cover is-active" id="viewCover" aria-labelledby="coverTitle">
     <div class="cover-inner">
@@ -716,6 +748,129 @@ body{
     };
   })();
 
+  /* ---------------- 音效（纯 WebAudio 合成，无外部文件） ---------------- */
+  var snd = (function () {
+    var AC = window.AudioContext || window.webkitAudioContext;
+    var ctx = null, master = null, noiseBuf = null;
+    var enabled = true;
+    var STORE_KEY = 'mom2027:sound';
+
+    try {
+      if (window.localStorage && localStorage.getItem(STORE_KEY) === '0') enabled = false;
+    } catch (e) { /* 隐私模式 / file:// 下忽略 */ }
+
+    function ensure() {
+      if (!AC) return null;
+      if (!ctx) {
+        try { ctx = new AC(); } catch (err) { return null; }
+        master = ctx.createGain();
+        master.gain.value = 0.5;
+        master.connect(ctx.destination);
+      }
+      if (ctx.state === 'suspended') {
+        try { ctx.resume(); } catch (err) {}
+      }
+      return ctx;
+    }
+
+    function tone(freq, delay, dur, vol, type, glide) {
+      var t0 = ctx.currentTime + delay;
+      var o = ctx.createOscillator();
+      var g = ctx.createGain();
+      o.type = type || 'sine';
+      o.frequency.setValueAtTime(freq, t0);
+      if (glide) o.frequency.exponentialRampToValueAtTime(glide, t0 + dur);
+      g.gain.setValueAtTime(0.0001, t0);
+      g.gain.exponentialRampToValueAtTime(vol, t0 + 0.022);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+      o.connect(g);
+      g.connect(master);
+      o.start(t0);
+      o.stop(t0 + dur + 0.06);
+    }
+
+    function noise(delay, dur, vol, freq, q) {
+      if (!noiseBuf) {
+        var len = Math.floor(ctx.sampleRate * 0.6);
+        noiseBuf = ctx.createBuffer(1, len, ctx.sampleRate);
+        var d = noiseBuf.getChannelData(0);
+        for (var i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+      }
+      var t0 = ctx.currentTime + delay;
+      var src = ctx.createBufferSource();
+      src.buffer = noiseBuf;
+      var f = ctx.createBiquadFilter();
+      f.type = 'bandpass';
+      f.frequency.value = freq || 900;
+      f.Q.value = q || 0.9;
+      var g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, t0);
+      g.gain.exponentialRampToValueAtTime(vol, t0 + 0.016);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+      src.connect(f);
+      f.connect(g);
+      g.connect(master);
+      src.start(t0);
+      src.stop(t0 + dur + 0.06);
+    }
+
+    function play(fn) {
+      if (!enabled || !ensure()) return;
+      try { fn(); } catch (e) {}
+    }
+
+    return {
+      setEnabled: function (v) {
+        enabled = !!v;
+        try { localStorage.setItem(STORE_KEY, enabled ? '1' : '0'); } catch (e) {}
+      },
+      enabled: function () { return enabled; },
+
+      /* 打开祝福：轻轻一记上行铃声 */
+      open: function () {
+        play(function () {
+          var notes = [523.25, 659.25, 783.99, 1046.5];
+          for (var i = 0; i < notes.length; i++) {
+            tone(notes[i], i * 0.085, 0.9, 0.1, 'sine');
+          }
+          tone(261.63, 0, 1.2, 0.045, 'triangle');
+        });
+      },
+      /* 翻卡片：一声很短的小响 */
+      tick: function () {
+        play(function () { tone(1046.5, 0, 0.07, 0.04, 'sine', 820); });
+      },
+      /* 烟花：低频一下 + 一点细碎火花 */
+      boom: function () {
+        play(function () {
+          noise(0, 0.38, 0.035, 260, 0.6);
+          noise(0.02, 0.3, 0.016, 2600, 1.3);
+        });
+      },
+      /* 拆红包：纸声 + 三连音 */
+      crack: function () {
+        play(function () {
+          noise(0, 0.16, 0.05, 1700, 0.7);
+          var notes = [659.25, 880, 1174.66];
+          for (var i = 0; i < notes.length; i++) {
+            tone(notes[i], 0.05 + i * 0.075, 0.55, 0.075, 'sine');
+          }
+        });
+      },
+      /* 结尾：一个暖一点的和弦 */
+      finale: function () {
+        play(function () {
+          tone(196, 0, 1.6, 0.05, 'triangle');
+          var notes = [392, 523.25, 659.25];
+          for (var i = 0; i < notes.length; i++) {
+            tone(notes[i], i * 0.06, 1.8, 0.065, 'sine');
+          }
+          tone(1046.5, 0.55, 1.0, 0.04, 'sine');
+        });
+      }
+    };
+  })();
+
   /* ---------------- 视图切换 ---------------- */
   function show(name) {
     current = name;
@@ -773,6 +928,7 @@ body{
 
   function go(i) {
     i = Math.max(0, Math.min(cards.length - 1, i));
+    if (i !== idx) snd.tick();
     track.scrollTo({ left: offsetOf(i), behavior: isReduce() ? 'auto' : 'smooth' });
     sync(i);
   }
@@ -901,6 +1057,7 @@ body{
     envBtn.classList.add('is-open');
     envMsg.hidden = false;
     setTimeout(function () { envMsg.classList.add('is-open'); }, 30);
+    snd.crack();
     fx.burstEl(envBtn, 44, 3.6);
 
     var card = envBtn.closest('.card');
@@ -929,6 +1086,7 @@ body{
   function openCards() {
     clearTimers();
     var R = isReduce();
+    snd.open();
     if (!R) fx.burstEl(btnOpen, 46, 4.2);
 
     later(function () {
@@ -939,9 +1097,9 @@ body{
 
       if (!R) {
         var s = fx.dims();
-        later(function () { fx.burst(s.w * 0.30, s.h * 0.24, 62, 5.0); }, 240);
-        later(function () { fx.burst(s.w * 0.70, s.h * 0.18, 52, 4.2); }, 600);
-        later(function () { fx.burst(s.w * 0.50, s.h * 0.36, 66, 4.6); }, 980);
+        later(function () { fx.burst(s.w * 0.30, s.h * 0.24, 62, 5.0); snd.boom(); }, 240);
+        later(function () { fx.burst(s.w * 0.70, s.h * 0.18, 52, 4.2); snd.boom(); }, 600);
+        later(function () { fx.burst(s.w * 0.50, s.h * 0.36, 66, 4.6); snd.boom(); }, 980);
       }
     }, R ? 0 : 200);
   }
@@ -950,9 +1108,11 @@ body{
     clearTimers();
     show('finale');
     finaleTitle.focus({ preventScroll: true });
+    snd.finale();
     if (!isReduce()) {
       fx.burstEl(finaleTitle, 70, 4.4);
-      later(function () { fx.burstEl(finaleTitle, 44, 3.2); }, 520);
+      snd.boom();
+      later(function () { fx.burstEl(finaleTitle, 44, 3.2); snd.boom(); }, 520);
     }
   }
 
@@ -964,10 +1124,29 @@ body{
     sync(0);
     show('cover');
     btnOpen.focus({ preventScroll: true });
+    snd.tick();
   }
 
   btnOpen.addEventListener('click', openCards);
   btnReplay.addEventListener('click', replay);
+
+  /* ---------------- 音效开关 ---------------- */
+  var btnSound = document.getElementById('btnSound');
+
+  function syncSoundBtn() {
+    var on = snd.enabled();
+    btnSound.setAttribute('data-sound', on ? 'on' : 'off');
+    btnSound.setAttribute('aria-pressed', on ? 'true' : 'false');
+    btnSound.setAttribute('aria-label', on ? '关闭音效' : '开启音效');
+  }
+
+  btnSound.addEventListener('click', function () {
+    snd.setEnabled(!snd.enabled());
+    syncSoundBtn();
+    snd.tick();
+  });
+
+  syncSoundBtn();
 
   /* ---------------- 背景光点 ---------------- */
   (function specks() {
